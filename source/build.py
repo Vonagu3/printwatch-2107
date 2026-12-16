@@ -40,22 +40,92 @@ def checks(items, group):
         return "lesson1-team-schema" if group=="lesson1" and i==3 else f"{group}-{i}"
     return '<div class="checks">'+''.join(f'<label class="check"><input type="checkbox" data-group="{group}" data-check="{check_id(i)}"><span>{e(t)}</span></label>' for i,t in enumerate(items))+'</div>'
 
+LAB = ROOT/'shared'/'lab'
+LAB_FILES = ('lab.css', 'lab.js', 'view.html', 'worker.js', 'seed.sql',
+             'sql-wasm-inline.js', 'LICENSE-sql.js.txt')
+
+def engine_script():
+    # sql.js 1.17.0, сборка SQLite со встроенным WASM для GitHub Pages и предпросмотра с диска.
+    schema, attempts = (LAB/'seed.sql').read_text().split('-- Строки requests передаёт тренажёр.')
+    script = (LAB/'sql-wasm-inline.js').read_text()
+    script += '\n;const schema = '+json.dumps(schema)+', attempts = '+json.dumps(attempts)+';\n'
+    script += (LAB/'worker.js').read_text()
+    return ('/* sql.js 1.17.0\n'+(LAB/'LICENSE-sql.js.txt').read_text()+'\n*/\n'
+            'window.lessonWorkerSource = '+json.dumps(script,ensure_ascii=False)+';\n')
+
+def frame_practice():
+    cards=[]
+    for name,sec in [('A01',175),('B10',475),('C10',640)]:
+        cards.append(f'''<fieldset class="frame-card" data-frame="{name}">
+          <legend>{name} <span>· ≈ {sec} с</span></legend>
+          <div class="frame-inner"><a class="frame-photo" href="files/{name}.png" target="_blank" rel="noopener" aria-label="Открыть кадр {name} в новой вкладке">
+            <img src="files/{name}.png" width="252" height="448" alt="Архивный кадр {name}" loading="lazy">
+          </a>
+          <div><label for="mark-{name}">Твоя метка</label>
+          <select id="mark-{name}" required><option value="">Выбери метку</option>
+            <option>Норма</option><option>Проблема</option><option>Не видно</option>
+          </select>
+          <label for="why-{name}">Что видно на фото?</label>
+          <textarea id="why-{name}" rows="3" maxlength="240" required placeholder="Объясни свой выбор одним предложением"></textarea></div></div>
+        </fieldset>''')
+    return f'''<div id="frame-practice">
+      <p class="frame-task"><strong>Твоя задача — оценить три кадра печати и предсказать два перехода.</strong>
+      Всё заполни на этой странице и отправь один ответ в чат занятия. Python здесь не нужен.</p>
+      <h3>1. Плотно ли деталь прилегает к столу?</h3>
+      <p>Посмотри, где деталь касается стола. Под каждым фото выбери метку и напиши, что заметил. Нажми на фото, чтобы открыть его крупнее.</p>
+      <ul class="frame-key">
+        <li><b>Норма</b> — основание видно, края прилегают к столу.</li>
+        <li><b>Проблема</b> — виден зазор или приподнятый край.</li>
+        <li><b>Не видно</b> — основание закрыто или размыто, оценить его нельзя.</li>
+      </ul>
+      <p class="small muted">Пример объяснения для метки «Не видно» — «Печатающая головка закрывает нижний край детали».</p>
+      <div class="frame-photos">{''.join(cards)}</div>
+      <h3>2. Какой кадр покажет приложение?</h3>
+      <p>В коде A01 буква A обозначает сеанс, а 01 — номер кадра. В каждом сеансе 10 кадров. Стрелки двигают на один кадр и останавливаются на границе сеанса. Что увидишь после одного нажатия?</p>
+      <div class="frame-edges">
+        <label for="frame-back">На первом кадре A01 нажали «Назад»
+          <select id="frame-back" required><option value="">Какой кадр?</option><option>A00</option><option>A01</option><option>A02</option></select>
+        </label>
+        <label for="frame-next">На последнем кадре B10 нажали «Вперёд»
+          <select id="frame-next" required><option value="">Какой кадр?</option><option>B09</option><option>B10</option><option>B11</option></select>
+        </label>
+      </div>
+      <h3>3. Отправь ответ руководителю</h3>
+      <p id="frame-progress" role="status"></p>
+      <div id="frame-ready" hidden>
+        <label for="frame-answer">Твоё сообщение для чата</label>
+        <textarea id="frame-answer" rows="6" readonly></textarea>
+      </div>
+      <div class="actions no-print">
+        <button class="btn primary" type="button" data-copy="frame-answer" disabled>Скопировать ответ для чата</button>
+      </div>
+      <p class="small muted" id="frame-save">Скопируй готовое сообщение и вставь его в чат занятия. Сайт сам ничего не отправляет.</p>
+      <p><strong>Дальше — работа в Python.</strong> Открой свою задачу в разделе «Вклад каждого». Черновик ниже понадобится после изменения кода.</p>
+    </div>'''
+
 def coding_lab(key,p,item):
     repo=p["repository"]
+    query=code(item['sample_sql'],'sql-2')
     if key=='makerspace':
-        options=''.join(f'<option value="{row[0]}">№ {row[0]} · {e(row[1])}</option>' for row in item['sample_rows'])
-        examples=''.join(f'<pre data-record="{row[0]}" hidden><code>{e(json.dumps(dict(zip(["id","part_name","quantity","material_id","status"],row)),ensure_ascii=False,indent=2))}</code></pre>' for row in item['sample_rows'])
-        lab=f'''<p>Выбери заявку. Сравни количество деталей и статус у № 27 и № 29. Как подписать каждую строку? Это снимок учебной базы.</p>
-        <label>Заявка <select id="lab-choice">{options}</select></label>{examples}'''
-        detail=f'''<p>Оставь окно открытым. В Postman импортируй коллекцию, выбери «Две башенки» и нажми Send. Сравни ответ с SQL. После изменения данных нажми «Обновить» в приложении.</p>
-        <a href="{repo}/raw/refs/heads/main/lesson/Makerspace.postman_collection.json">Коллекция для Postman ↓</a>'''
+        rows=json.dumps(item['sample_rows'],ensure_ascii=False).replace('<','\\u003c')
+        lab=f'<script type="application/json" id="lab-data">{rows}</script>'+(LAB/'view.html').read_text()
+        detail=f'''<p>Открой в приложении «Очередь» → «Все» и выбери № 27 «Башенка». Это номер заявки на печать. Оставь окно открытым.</p>
+        <h3>1. Получи ответ в Postman</h3>
+        <p>Импортируй <a href="{repo}/raw/refs/heads/main/lesson/Makerspace.postman_collection.json">коллекцию для Postman ↓</a> из папки <code>lesson</code>. Выбери «Две башенки» и нажми <strong>Send</strong>. Найди в JSON объект с <code>"id": 27</code>.</p>
+        <h3>2. Найди ту же строку через SQL</h3>
+        <p>В приложении выбери <strong>SQL-песочница → Заявка № 27 → Выполнить</strong>. Запрос уже в редакторе. Можно вставить свой запрос и выполнить его отдельно.</p>
+        {query}
+        <p>Имена столбцов совпадают с ключами в JSON. В исходной базе в столбце <code>quantity</code> стоит <strong>2</strong>, в Postman видно <code>"quantity": 2</code>, а внизу карточки заявки — «2 шт.». Сверь также <code>part_name</code> и <code>status</code>.</p>
+        <h3>3. Проверь, что данные общие</h3>
+        <ol>
+        <li>В песочнице нажми <strong>Поставить 5 → Выполнить</strong>. Посмотри, какую заявку выбирает <code>WHERE id = 27</code> в запросе <code>UPDATE</code>.</li>
+        <li>Снова нажми <strong>Send</strong> в Postman. Проверь <code>"quantity": 5</code>. Вернись в «Очередь» и найди «5 шт.» в карточке № 27. Кнопка «Обновить» загрузит данные ещё раз.</li>
+        <li>В песочнице нажми <strong>Вернуть 2 → Выполнить</strong> и повтори Send. Затем открой «Запуски № 27» и нажми «Выполнить». Чем отличаются результаты двух запусков?</li>
+        </ol>
+        <p>Эти шаги относятся к приложению на компьютере. Можно также <a href="#lessons/2/lab">открыть тренажёр в браузере</a>. У него отдельная учебная база, изменения из неё в Postman не попадают.</p>'''
     else:
-        samples=[('A01',175),('B10',475),('C10',640)]
-        options=''.join(f'<option>{name}</option>' for name,_ in samples)
-        examples=''.join(f'<figure data-record="{name}" hidden><img src="files/{name}.png" width="252" height="448" alt="Архивный кадр {name}" loading="lazy"><figcaption>Сеанс {name[0]} · кадр {int(name[1:])} из 10 · ≈ {sec} с</figcaption></figure>' for name,sec in samples)
-        lab=f'''<p>Сравни три кадра одной архивной печати. Выбери метку и запиши в черновик, на чём основан вывод. На первом и последнем кадрах проверь, куда должна вести стрелка.</p>
-        <label>Кадр <select id="lab-choice">{options}</select></label>{examples}'''
-        detail='<p>Выбери B10 через список. Три учебных сеанса A, B и C взяты из одной записи FullHeat. Попробуй «Не видно» и открой кадр снова. Путь к файлу SQLite есть в окне. Пять сигналов заданы для упражнения вручную.</p>'
+        lab=frame_practice()
+        detail='<p>В приложении на Python выбери B10 из списка, нажми «Не видно» и открой кадр снова. Проверь, сохранилась ли метка. Путь к файлу SQLite есть в окне. Три сеанса A, B и C взяты из одной записи FullHeat. Пять сигналов заданы вручную.</p><p>Если приложение ещё не запустилось, <a href="#lessons/2/lab">перейди к практике в браузере</a>. Ответы на странице хранятся отдельно от базы приложения.</p>'+query
     return f'''<article class="card section" id="l2-launch"><h2>Клонирование и запуск</h2>
     <p>Открой терминал в папке для проектов. Если репозиторий уже есть, сначала проверь git status. При чистой рабочей копии выполни git switch main и git pull --ff-only.</p>
     {code(item['clone'],'clone-2')}
@@ -63,7 +133,7 @@ def coding_lab(key,p,item):
     <div><h3>macOS или Linux</h3>{code(UNIX,'unix-2')}</div></div>
     <a href="{repo}#readme" target="_blank" rel="noopener">Инструкция в репозитории ↗</a>
     </article>
-    <article class="card section"><h2>Где в базе лежат данные</h2>{detail}{code(item['sample_sql'],'sql-2')}
+    <article class="card section"><h2>Где в базе лежат данные</h2>{detail}
     <a href="{repo}/blob/main/lesson/queries.sql">Все запросы SQL ↗</a></article>
     <article class="card section" id="l2-lab"><h2>Практика в браузере</h2>{lab}</article>
     <article class="card section"><h2>Первая функция · {e(p['language'])}</h2>
@@ -116,7 +186,8 @@ def exercise(key, p, item, last):
         links+=f'<a class="btn" href="{PRINT_VIDEO}" target="_blank" rel="noopener noreferrer">Видео печати ↗</a>'
         links+='<a class="btn" href="#lessons/1/comparison">Сравнение печатей ↓</a>'
     elif n==2:
-        links+=f'<a class="btn primary" href="#lessons/2/launch">Запуск ↓</a><a class="btn" href="#lessons/2/lab">Пример в браузере ↓</a><a class="btn" href="#lessons/2/draft">Черновик ↓</a><a class="btn" href="{p["repository"]}/issues/{item["team_issue"]}" target="_blank" rel="noopener">Схема БД № 10 ↗</a>'
+        lab_link='Практика в браузере'
+        links+=f'<a class="btn primary" href="#lessons/2/launch">Запуск ↓</a><a class="btn" href="#lessons/2/lab">{lab_link} ↓</a><a class="btn" href="#lessons/2/draft">Черновик ↓</a><a class="btn" href="{p["repository"]}/issues/{item["team_issue"]}" target="_blank" rel="noopener">Схема БД № 10 ↗</a>'
     files=f'<div class="resources">{links}<a class="btn" href="files/lesson{n:02}-plan.md" download>Задание • MD</a><button class="btn" data-print>Печать</button></div>'
     cards=''
     for i,(label,desc) in enumerate(item['roles'],1):
@@ -159,6 +230,12 @@ def lesson_md(key, p, item):
             lines.extend(questions)
     if n==2:
         lines.extend(['## Запуск',item['clone'],'Windows · PowerShell',WIN,'macOS / Linux',UNIX,'## SQL',item['sample_sql']])
+        if key=='makerspace':
+            lines.extend([f"[Практика в браузере]({p['url']}#lessons/2/lab)",
+                'Выполни запрос, измени количество у № 27 с 2 на 5 и верни 2. Сравни JSON с карточкой. Составь подписи для № 27 и № 29, выбери статусы и нажми «Проверить». Дополнительно посчитай заявки со статусом queued. У тренажёра отдельная база до перезагрузки страницы.'])
+        else:
+            lines.extend([f"[Практика в браузере]({p['url']}#lessons/2/lab)",
+                'Оцени A01, B10 и C10. Выбери под каждым фото «Норма», «Проблема» или «Не видно» и объясни свой выбор. Предскажи, что покажут «Назад» на A01 и «Вперёд» на B10. Скопируй общий ответ и отправь в чат занятия. Черновик ниже заполни после работы над кодом.'])
         lines.extend([f"[Схема БД № 10]({p['repository']}/issues/{item['team_issue']})",
                       '## '+item['draft_title'],item['draft_hint'],'```\n'+item['draft']+'\n```',
                       f"[Запуск приложения]({p['repository']}#readme)"])
@@ -198,10 +275,25 @@ def build(key,p,destination=None,*,preview=False):
     out=project_dir/'docs'; (out/'files').mkdir(parents=True,exist_ok=True)
     (out/'.nojekyll').write_text('')
     for f in ('style.css','app.js'): shutil.copyfile(ROOT/'shared'/f,out/f)
-    style_version=sha256((out/'style.css').read_bytes()).hexdigest()[:12]
-    app_version=sha256((out/'app.js').read_bytes()).hexdigest()[:12]
     items=program(key) if preview else program(key)[:released()]
     last=len(items)
+    with_lab=key=='makerspace' and last>=2
+    if with_lab:
+        engine=out/'sqlite.js'
+        engine.write_text(engine_script())
+        version=sha256(engine.read_bytes()).hexdigest()[:12]
+        with (out/'app.js').open('a') as app:
+            app.write('\n'+(LAB/'lab.js').read_text().replace('sqlite.js?v=BUILD_HASH','sqlite.js?v='+version))
+        with (out/'style.css').open('a') as css:
+            css.write('\n'+(LAB/'lab.css').read_text())
+    else:
+        (out/'sqlite.js').unlink(missing_ok=True)
+    if key=='printwatch' and last>=2:
+        for target,extra in [('app.js','frames.js'),('style.css','frames.css')]:
+            with (out/target).open('a') as dest:
+                dest.write('\n'+(ROOT/'shared'/extra).read_text())
+    style_version=sha256((out/'style.css').read_bytes()).hexdigest()[:12]
+    app_version=sha256((out/'app.js').read_bytes()).hexdigest()[:12]
     current=items[-1]
     worksheet='orders.pdf' if key=='makerspace' else 'visibility.pdf'
     files=['start.pdf','FullHeat.postman_collection.json','fullheat-comparison.png']
@@ -289,6 +381,18 @@ printf '%s\\n' 'Изменения отправлены. Статус публи
             for name in [worksheet,'A01.png','B10.png','C10.png']:
                 (source/'materials'/name).unlink(missing_ok=True)
         for name in ('style.css','app.js'): shutil.copyfile(ROOT/'shared'/name,source/'shared'/name)
+        if key=='printwatch':
+            for name in ('frames.js','frames.css'):
+                target=source/'shared'/name
+                if last>=2: shutil.copyfile(ROOT/'shared'/name,target)
+                else: target.unlink(missing_ok=True)
+        if with_lab:
+            (source/'shared'/'lab').mkdir(exist_ok=True)
+            for name in LAB_FILES:
+                shutil.copyfile(LAB/name,source/'shared'/'lab'/name)
+        elif (source/'shared'/'lab').exists():
+            for name in LAB_FILES:
+                (source/'shared'/'lab'/name).unlink(missing_ok=True)
         (source/'materials').mkdir(exist_ok=True)
         for name in files: shutil.copyfile(ROOT/'materials'/name,source/'materials'/name)
     print(key+': '+str(out/'index.html'))
